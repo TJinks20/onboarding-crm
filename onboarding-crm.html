@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onboarding CRM</title>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg: #0b0b12; --surface: #13131f; --surface2: #1a1a2a; --surface3: #22223a;
+      --border: #2c2c45; --accent: #7c3aed; --accent-hover: #9d64ff;
+      --accent-dim: rgba(124,58,237,0.15); --green: #10b981; --green-dim: rgba(16,185,129,0.15);
+      --yellow: #f59e0b; --yellow-dim: rgba(245,158,11,0.15); --red: #ef4444;
+      --red-dim: rgba(239,68,68,0.15); --blue: #3b82f6; --blue-dim: rgba(59,130,246,0.15);
+      --text: #e2e2f0; --text-muted: #6b6b8a; --text-dim: #9999bb;
+    }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+    ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* LOADING */
+    #loadingOverlay { position: fixed; inset: 0; background: var(--bg); z-index: 999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+    .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loadingOverlay p { color: var(--text-muted); font-size: 14px; }
+
+    /* UTILITIES */
+    .hidden { display: none !important; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .15s; }
+    .btn-primary { background: var(--accent); color: #fff; } .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); } .btn-secondary:hover { background: var(--surface3); }
+    .btn-ghost { background: transparent; color: var(--text-muted); border: 1px solid var(--border); } .btn-ghost:hover { background: var(--surface2); color: var(--text); }
+    .btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid rgba(239,68,68,0.3); } .btn-danger:hover { background: var(--red); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; } .btn-green:hover { background: #059669; }
+    .btn-sm { padding: 6px 12px; font-size: 12px; }
+    .badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .badge-locked { background: var(--surface3); color: var(--text-muted); }
+    .badge-active { background: var(--accent-dim); color: var(--accent-hover); }
+    .badge-pending { background: var(--yellow-dim); color: var(--yellow); }
+    .badge-approved { background: var(--green-dim); color: var(--green); }
+    .tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; background: var(--surface3); color: var(--text-dim); }
+    input, textarea, select { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 9px 12px; font-size: 14px; width: 100%; outline: none; font-family: inherit; transition: border .15s; }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    input::placeholder, textarea::placeholder { color: var(--text-muted); }
+    label { font-size: 13px; color: var(--text-dim); margin-bottom: 5px; display: block; }
+    .form-group { margin-bottom: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .divider { height: 1px; background: var(--border); margin: 20px 0; }
+
+    /* LOGIN */
+    #loginView { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 40px 20px; }
+    .login-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 40px; }
+    .login-logo .icon { width: 44px; height: 44px; background: var(--accent); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+    .login-logo h1 { font-size: 22px; font-weight: 700; } .login-logo span { font-size: 12px; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; }
+    .login-cards { display: flex; gap: 24px; max-width: 680px; width: 100%; flex-wrap: wrap; justify-content: center; }
+    .login-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; flex: 1; min-width: 260px; cursor: pointer; transition: all .2s; position: relative; overflow: hidden; }
+    .login-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 8px 32px rgba(124,58,237,0.2); }
+    .login-card .lc-icon { font-size: 36px; margin-bottom: 16px; } .login-card h2 { font-size: 18px; margin-bottom: 8px; } .login-card p { font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+    .login-card .lc-arrow { position: absolute; bottom: 20px; right: 20px; color: var(--text-muted); font-size: 20px; transition: transform .2s; }
+    .login-card:hover .lc-arrow { transform: translateX(4px); color: var(--accent); }
+    .login-form { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; }
+    .login-form h2 { font-size: 18px; margin-bottom: 6px; } .login-form p { font-size: 13px; color: var(--text-muted); margin-bottom: 24px; }
+    .login-back { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; cursor: pointer; margin-bottom: 24px; transition: color .15s; }
+    .login-back:hover { color: var(--text); }
+
+    /* SHELL */
+    #shell { display: flex; flex-direction: column; height: 100vh; }
+    .topbar { display: flex; align-items: center; gap: 16px; padding: 0 24px; height: 58px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .topbar-logo { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+    .topbar-logo .dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; }
+    .topbar-tabs { display: flex; gap: 4px; margin-left: 8px; }
+    .topbar-tab { padding: 6px 14px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: all .15s; }
+    .topbar-tab:hover { color: var(--text); background: var(--surface2); } .topbar-tab.active { color: var(--text); background: var(--surface2); }
+    .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+    .topbar-user { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); }
+    .topbar-avatar { width: 30px; height: 30px; background: var(--accent); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; }
+    .shell-body { display: flex; flex: 1; overflow: hidden; }
+
+    /* CREATORS SIDEBAR */
+    .creators-sidebar { width: 280px; flex-shrink: 0; border-right: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; }
+    .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); }
+    .sidebar-header h3 { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 10px; }
+    .creator-item { padding: 14px 16px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background .15s; display: flex; align-items: center; gap: 12px; }
+    .creator-item:hover { background: var(--surface2); } .creator-item.active { background: var(--accent-dim); border-right: 2px solid var(--accent); }
+    .ci-avatar { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; color: #fff; flex-shrink: 0; }
+    .ci-info { flex: 1; min-width: 0; } .ci-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ci-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .ci-indicator { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .ci-indicator.green { background: var(--green); } .ci-indicator.yellow { background: var(--yellow); } .ci-indicator.red { background: var(--red); } .ci-indicator.gray { background: var(--border); }
+    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px; text-align: center; }
+    .empty-state .es-icon { font-size: 40px; margin-bottom: 12px; opacity: .5; } .empty-state p { font-size: 13px; color: var(--text-muted); }
+
+    /* MAIN CONTENT */
+    .main-content { flex: 1; overflow-y: auto; padding: 28px; }
+    .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 24px; }
+    .page-header h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; } .page-header p { font-size: 13px; color: var(--text-muted); }
+    .progress-overview { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 24px; }
+    .prog-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .prog-stat .ps-val { font-size: 24px; font-weight: 800; margin-bottom: 4px; } .prog-stat .ps-lbl { font-size: 12px; color: var(--text-muted); }
+    .pending-review-banner { background: var(--yellow-dim); border: 1px solid rgba(245,158,11,0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; font-size: 13px; }
+    .overdue-banner { background: var(--red-dim); border: 1px solid rgba(239,68,68,0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px; font-size: 13px; }
+
+    /* FLOWCHART (MANAGER) */
+    .flowchart { display: flex; flex-direction: column; align-items: flex-start; max-width: 560px; }
+    .flow-stage { position: relative; width: 100%; }
+    .flow-connector { width: 2px; height: 28px; background: var(--border); margin-left: 22px; } .flow-connector.done { background: var(--green); }
+    .stage-card { border: 1.5px solid var(--border); border-radius: 12px; padding: 16px 18px; background: var(--surface); display: flex; align-items: center; gap: 14px; transition: all .2s; }
+    .stage-card.status-active { border-color: var(--accent); background: var(--surface2); } .stage-card.status-pending { border-color: var(--yellow); } .stage-card.status-approved { border-color: var(--green); } .stage-card.status-locked { opacity: .5; }
+    .stage-num { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+    .stage-num.locked { background: var(--surface3); color: var(--text-muted); } .stage-num.active { background: var(--accent); color: #fff; } .stage-num.pending { background: var(--yellow-dim); color: var(--yellow); } .stage-num.approved { background: var(--green-dim); color: var(--green); }
+    .stage-info { flex: 1; } .stage-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; } .stage-desc { font-size: 12px; color: var(--text-muted); }
+    .stage-progress { margin-top: 6px; } .prog-bar-wrap { background: var(--surface3); border-radius: 99px; height: 5px; overflow: hidden; margin-top: 4px; } .prog-bar { height: 100%; border-radius: 99px; background: var(--accent); transition: width .4s; } .prog-bar.done { background: var(--green); }
+    .stage-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+    .prog-ring-wrap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 4px; } .prog-ring-val { font-weight: 700; font-size: 13px; color: var(--text); }
+
+    /* Manager uploaded files list */
+    .manager-uploads { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .mu-item { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+    .mu-item a { color: var(--blue); text-decoration: none; font-weight: 500; } .mu-item a:hover { text-decoration: underline; }
+
+    /* LIBRARY */
+    .library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+    .lib-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; transition: all .15s; }
+    .lib-item:hover { border-color: var(--accent); background: var(--surface2); }
+    .lib-item h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; } .lib-item p { font-size: 12px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4; }
+    .lib-item-meta { display: flex; align-items: center; justify-content: space-between; }
+    .lib-card-file { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--surface2); border-radius: 7px; margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+    .lib-card-file .lcf-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* FILE ATTACH */
+    .lib-file-upload { border: 1.5px dashed var(--border); border-radius: 8px; padding: 14px 16px; cursor: pointer; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-muted); transition: all .15s; }
+    .lib-file-upload:hover { border-color: var(--accent); color: var(--text); background: var(--accent-dim); }
+    .lib-file-attached { border: 1.5px solid var(--green); border-radius: 8px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; background: var(--green-dim); }
+    .lib-file-attached .lfa-name { font-size: 13px; font-weight: 500; flex: 1; color: var(--green); } .lib-file-attached .lfa-size { font-size: 11px; color: var(--text-muted); }
+
+    /* WORKFLOW BUILDER */
+    .builder-layout { display: grid; grid-template-columns: 300px 1fr; gap: 20px; height: 100%; }
+    .builder-library { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; max-height: 480px; }
+    .builder-library-header { padding: 14px 16px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; }
+    .builder-library-items { padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+    .drag-lib-item { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; cursor: grab; transition: all .15s; display: flex; align-items: center; gap: 10px; }
+    .drag-lib-item:hover { border-color: var(--accent); background: var(--accent-dim); }
+    .drag-lib-item .dli-icon { font-size: 18px; } .drag-lib-item h4 { font-size: 13px; font-weight: 600; margin-bottom: 2px; } .drag-lib-item p { font-size: 11px; color: var(--text-muted); }
+    .builder-canvas { border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; max-height: 480px; }
+    .builder-canvas-header { padding: 14px 16px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
+    .builder-drop-zone { flex: 1; padding: 16px; overflow-y: auto; min-height: 300px; }
+    .builder-drop-zone.drag-over { background: var(--accent-dim); }
+    .drop-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; color: var(--text-muted); font-size: 14px; gap: 10px; }
+    .drop-placeholder .dp-icon { font-size: 40px; opacity: .4; }
+    .workflow-stage-item { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .wsi-drag { color: var(--text-muted); cursor: grab; font-size: 16px; } .wsi-num { width: 28px; height: 28px; background: var(--accent-dim); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--accent-hover); flex-shrink: 0; }
+    .wsi-info { flex: 1; } .wsi-info h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .wsi-count { display: flex; align-items: center; gap: 6px; } .wsi-count label { font-size: 11px; color: var(--text-muted); margin: 0; } .wsi-count input { width: 60px; padding: 4px 8px; font-size: 12px; }
+    .wsi-remove { color: var(--text-muted); cursor: pointer; font-size: 18px; transition: color .15s; } .wsi-remove:hover { color: var(--red); }
+    .flow-connector-mini { width: 2px; height: 12px; background: var(--border); margin-left: 22px; }
+
+    /* CREATOR PORTAL */
+    #creatorView { display: flex; flex-direction: column; min-height: 100vh; }
+    .creator-header { padding: 20px 32px; background: var(--surface); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+    .creator-header-left { display: flex; align-items: center; gap: 10px; }
+    .creator-header-avatar { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #fff; }
+    .creator-header-info h2 { font-size: 18px; font-weight: 700; } .creator-header-info p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .creator-header-stats { display: flex; gap: 24px; margin-left: auto; }
+    .stat-box { text-align: center; } .stat-box .val { font-size: 22px; font-weight: 800; } .stat-box .lbl { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; }
+    .stat-box.urgent .val { color: var(--red); } .stat-box.okay .val { color: var(--green); } .stat-box.warn .val { color: var(--yellow); }
+    .creator-body { flex: 1; display: flex; justify-content: center; padding: 40px 32px; }
+    .creator-flow { width: 100%; max-width: 560px; }
+    .creator-flow-title { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 24px; }
+
+    /* CREATOR STAGE CARDS */
+    .creator-stage { position: relative; }
+    .creator-stage-card { border: 1.5px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; transition: all .2s; }
+    .creator-stage-card.locked { opacity: .45; } .creator-stage-card.active { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-dim); }
+    .creator-stage-card.pending { border-color: var(--yellow); } .creator-stage-card.approved { border-color: var(--green); }
+    .creator-stage-header { padding: 18px 20px; display: flex; align-items: center; gap: 14px; cursor: pointer; }
+    .creator-stage-icon { width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+    .creator-stage-icon.locked { background: var(--surface3); } .creator-stage-icon.active { background: var(--accent); } .creator-stage-icon.pending { background: var(--yellow-dim); } .creator-stage-icon.approved { background: var(--green-dim); }
+    .creator-stage-text { flex: 1; } .creator-stage-text h3 { font-size: 16px; font-weight: 600; margin-bottom: 3px; } .creator-stage-text p { font-size: 12px; color: var(--text-muted); }
+    .creator-stage-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .creator-connector { width: 2px; height: 32px; background: var(--border); margin-left: 21px; } .creator-connector.done { background: var(--green); }
+
+    /* UPLOAD ZONE */
+    .upload-zone { padding: 0 20px 20px; }
+    .stage-ref-file { background: var(--blue-dim); border: 1px solid rgba(59,130,246,0.3); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; display: flex; align-items: center; gap: 12px; }
+    .stage-ref-file .srf-icon { font-size: 22px; flex-shrink: 0; } .stage-ref-file .srf-info { flex: 1; } .stage-ref-file .srf-info h4 { font-size: 13px; font-weight: 600; color: var(--blue); margin-bottom: 2px; } .stage-ref-file .srf-info p { font-size: 11px; color: var(--text-muted); }
+    .upload-zone-inner { border: 2px dashed var(--border); border-radius: 10px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all .2s; }
+    .upload-zone-inner:hover, .upload-zone-inner.drag-over { border-color: var(--accent); background: var(--accent-dim); }
+    .upload-zone-inner.uploading { border-color: var(--yellow); background: var(--yellow-dim); cursor: wait; }
+    .upload-zone-inner .uz-icon { font-size: 32px; margin-bottom: 10px; } .upload-zone-inner h4 { font-size: 14px; font-weight: 600; margin-bottom: 4px; } .upload-zone-inner p { font-size: 12px; color: var(--text-muted); }
+    .upload-file-input { display: none; }
+    .stage-progress-section { padding: 12px 20px 14px; border-top: 1px solid var(--border); }
+    .sps-label { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .uploads-list { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .upload-file-item { display: flex; align-items: center; gap: 10px; background: var(--surface2); border-radius: 8px; padding: 10px 14px; }
+    .ufi-icon { font-size: 18px; } .ufi-info { flex: 1; } .ufi-name { font-size: 13px; font-weight: 500; } .ufi-size { font-size: 11px; color: var(--text-muted); }
+    .ufi-remove { color: var(--text-muted); cursor: pointer; font-size: 16px; transition: color .15s; } .ufi-remove:hover { color: var(--red); }
+    .complete-msg { background: var(--yellow-dim); border: 1px solid rgba(245,158,11,0.4); border-radius: 10px; padding: 14px 16px; margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+    .complete-msg .cm-icon { font-size: 20px; } .complete-msg p { font-size: 13px; color: var(--yellow); }
+
+    /* COMPLETION SCREEN */
+    .completion-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 40px; }
+    .completion-screen .cs-icon { font-size: 72px; margin-bottom: 20px; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+    .completion-screen h2 { font-size: 32px; font-weight: 800; margin-bottom: 12px; } .completion-screen p { font-size: 15px; color: var(--text-muted); max-width: 440px; line-height: 1.6; }
+    .completion-screen .next-steps { margin-top: 32px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; text-align: left; max-width: 440px; width: 100%; }
+    .completion-screen .next-steps h4 { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; }
+    .next-step-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); } .next-step-item:last-child { border: none; }
+    .nsi-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; flex-shrink: 0; }
+
+    /* MODAL */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: 100%; max-width: 900px; max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; }
+    .modal-header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .modal-header h3 { font-size: 17px; font-weight: 700; } .modal-close { background: none; border: none; color: var(--text-muted); font-size: 22px; cursor: pointer; } .modal-close:hover { color: var(--text); }
+    .modal-body { padding: 24px; flex: 1; overflow-y: auto; } .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
+    .modal.modal-sm { max-width: 440px; }
+  </style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <p>Connecting to database...</p>
+</div>
+
+<!-- LOGIN -->
+<div id="loginView" class="hidden">
+  <div class="login-logo">
+    <div class="icon">🚀</div>
+    <div><h1>Onboarding CRM</h1><span>Creator Management System</span></div>
+  </div>
+  <div id="loginCards" class="login-cards">
+    <div class="login-card" onclick="showLoginForm('manager')">
+      <div class="lc-icon">🎛️</div><h2>Manager Access</h2>
+      <p>Add creators, build workflows, manage the content library, and approve completed stages.</p>
+      <span class="lc-arrow">→</span>
+    </div>
+    <div class="login-card" onclick="showLoginForm('creator')">
+      <div class="lc-icon">🎬</div><h2>Creator Portal</h2>
+      <p>View your personalised onboarding flow and upload your content stage by stage.</p>
+      <span class="lc-arrow">→</span>
+    </div>
+  </div>
+  <div id="loginFormManager" class="login-form hidden">
+    <div class="login-back" onclick="showLoginCards()">← Back</div>
+    <h2>Manager Access</h2><p>Enter your manager password to continue.</p>
+    <div class="form-group"><label>Password</label><input type="password" id="managerPwd" placeholder="Enter password" onkeydown="if(event.key==='Enter')loginManager()"></div>
+    <button class="btn btn-primary" style="width:100%" onclick="loginManager()">Sign In →</button>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:12px;text-align:center">Default password: <strong style="color:var(--text)">admin</strong></p>
+  </div>
+  <div id="loginFormCreator" class="login-form hidden">
+    <div class="login-back" onclick="showLoginCards()">← Back</div>
+    <h2>Creator Portal</h2><p>Select your name to access your onboarding.</p>
+    <div class="form-group"><label>Your Name</label><select id="creatorSelect"><option value="">— Select your name —</option></select></div>
+    <button class="btn btn-primary" style="width:100%" onclick="loginCreator()">Open My Portal →</button>
+  </div>
+</div>
+
+<!-- MANAGER -->
+<div id="managerView" class="hidden" style="display:none;flex-direction:column;height:100vh;">
+  <div class="topbar">
+    <div class="topbar-logo"><div class="dot"></div> Onboarding CRM</div>
+    <div class="topbar-tabs">
+      <div class="topbar-tab active" id="tab-creators" onclick="switchTab('creators')">Creators</div>
+      <div class="topbar-tab" id="tab-library" onclick="switchTab('library')">Content Library</div>
+    </div>
+    <div class="topbar-right">
+      <div class="topbar-user"><div class="topbar-avatar">M</div><span>Manager</span></div>
+      <button class="btn btn-ghost btn-sm" onclick="logout()">Sign out</button>
+    </div>
+  </div>
+  <div class="shell-body">
+    <div id="creatorsTab" class="shell-body" style="width:100%">
+      <div class="creators-sidebar" id="creatorsSidebar">
+        <div class="sidebar-header">
+          <h3>Creators</h3>
+          <button class="btn btn-primary btn-sm" style="width:100%" onclick="openAddCreator()">+ Add Creator</button>
+        </div>
+        <div id="creatorsList"></div>
+      </div>
+      <div class="main-content" id="creatorDetail">
+        <div class="empty-state" style="height:100%"><div class="es-icon">👥</div><p>Select a creator from the sidebar<br>or add a new one to get started.</p></div>
+      </div>
+    </div>
+    <div id="libraryTab" class="hidden main-content" style="width:100%">
+      <div class="page-header">
+        <div><h2>Content Library</h2><p>Drag items into a creator's workflow when building their onboarding</p></div>
+        <button class="btn btn-primary" onclick="openAddLibraryItem()">+ Add Item</button>
+      </div>
+      <div class="library-grid" id="libraryGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- CREATOR -->
+<div id="creatorView" class="hidden" style="display:none;flex-direction:column;min-height:100vh;">
+  <div class="creator-header">
+    <div class="creator-header-left">
+      <div class="creator-header-avatar" id="cvAvatar">?</div>
+      <div class="creator-header-info"><h2 id="cvName">Creator</h2><p id="cvSub">Onboarding in progress</p></div>
+    </div>
+    <div class="creator-header-stats" id="cvStats"></div>
+    <button class="btn btn-ghost btn-sm" onclick="logout()" style="margin-left:16px">← Exit</button>
+  </div>
+  <div id="cvBody" class="creator-body">
+    <div class="creator-flow">
+      <div class="creator-flow-title">Your Onboarding Journey</div>
+      <div id="cvFlowchart"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT CREATOR MODAL -->
+<div id="addCreatorModal" class="modal-overlay hidden">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="addCreatorTitle">Add New Creator</h3>
+      <button class="modal-close" onclick="closeModal('addCreatorModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="form-group"><label>Creator Name *</label><input type="text" id="acName" placeholder="e.g. Jade Williams"></div>
+        <div class="form-group"><label>Email Address</label><input type="email" id="acEmail" placeholder="creator@email.com"></div>
+      </div>
+      <div class="form-group"><label>Notes (optional)</label><textarea id="acNotes" rows="2" placeholder="Any notes..."></textarea></div>
+      <div class="divider"></div>
+      <h4 style="font-size:14px;margin-bottom:8px;font-weight:600">Build Workflow</h4>
+      <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">Drag items from the library on the left into the workflow canvas on the right.</p>
+      <div class="builder-layout">
+        <div class="builder-library">
+          <div class="builder-library-header">📚 Content Library</div>
+          <div class="builder-library-items" id="builderLibraryItems"></div>
+        </div>
+        <div class="builder-canvas">
+          <div class="builder-canvas-header">
+            <span>Workflow Stages</span>
+            <span id="stageCount" style="font-size:12px;color:var(--text-muted)">0 stages</span>
+          </div>
+          <div class="builder-drop-zone" id="builderDropZone" ondragover="dragOverBuilder(event)" ondragleave="dragLeaveBuilder(event)" ondrop="dropOnBuilder(event)">
+            <div class="drop-placeholder" id="dropPlaceholder"><div class="dp-icon">⬇️</div><p>Drag content from the library</p><p style="font-size:11px">to build this creator's workflow</p></div>
+            <div id="workflowStages"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('addCreatorModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCreator()" id="saveCreatorBtn">Create Creator →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT LIBRARY ITEM MODAL -->
+<div id="addLibraryModal" class="modal-overlay hidden">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3 id="libModalTitle">Add Library Item</h3>
+      <button class="modal-close" onclick="closeModal('addLibraryModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group"><label>Item Name *</label><input type="text" id="libName" placeholder="e.g. IG Reel"></div>
+      <div class="form-group"><label>Description</label><input type="text" id="libDesc" placeholder="e.g. Instagram Reel short-form video"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="form-group"><label>Category</label><input type="text" id="libCat" placeholder="Social, PPV, Script…"></div>
+        <div class="form-group"><label>Default Count</label><input type="number" id="libCount" min="1" value="1"></div>
+      </div>
+      <div class="form-group"><label>Icon (emoji)</label><input type="text" id="libIcon" placeholder="🎬" maxlength="4"></div>
+      <div class="form-group">
+        <label>Attached File <span style="color:var(--text-muted);font-weight:400">(Script, PDF, Brief, etc.)</span></label>
+        <div id="libFileUploadArea" class="lib-file-upload" onclick="document.getElementById('libFileInput').click()">
+          <span style="font-size:18px">📎</span><span id="libFileLabel">Click to attach a file</span>
+        </div>
+        <div id="libFileAttached" class="lib-file-attached hidden" style="margin-top:8px">
+          <span id="libFileAttachedIcon" style="font-size:20px">📄</span>
+          <div style="flex:1;min-width:0">
+            <div class="lfa-name" id="libFileAttachedName">file.pdf</div>
+            <div class="lfa-size" id="libFileAttachedSize">0 KB</div>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();clearLibFile()">Remove</button>
+        </div>
+        <input type="file" id="libFileInput" style="display:none" accept=".pdf,.doc,.docx,.txt,.md,.png,.jpg,.jpeg,.zip" onchange="handleLibFileSelect(this)">
+      </div>
+      <input type="hidden" id="libEditId">
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('addLibraryModal')">Cancel</button>
+      <button class="btn btn-primary" id="saveLibBtn" onclick="saveLibraryItem()">Save Item</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+// FIREBASE INIT
+// ═══════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyAkguu-EeKQJH0XG6xRaRTqp_BynZ7cj4I",
+  authDomain: "onboarding-com.firebaseapp.com",
+  projectId: "onboarding-com",
+  storageBucket: "onboarding-com.firebasestorage.app",
+  messagingSenderId: "559541571168",
+  appId: "1:559541571168:web:76450d1aee8399803bbd05",
+  measurementId: "G-FXEN26CT63"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const storage = firebase.storage();
+
+// ═══════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════
+let state = { library: [], creators: [], managerPassword: 'admin' };
+let currentCreatorId = null;
+let currentRole = null;
+let builderStages = [];
+let draggingLibId = null;
+let dragStageIdx = null;
+let editCreatorId = null;
+let selectedLibFile = null; // { file, name, size }
+
+const DEFAULT_LIBRARY = [
+  { name:'PPV Bundle', desc:'Pay-per-view content bundle', category:'PPV', defaultCount:3, icon:'💰' },
+  { name:'IG Reel', desc:'Instagram short-form video reel', category:'Social', defaultCount:10, icon:'🎬' },
+  { name:'Story Pic', desc:'Instagram Story image', category:'Social', defaultCount:14, icon:'📸' },
+  { name:'TikTok Video', desc:'TikTok short-form video', category:'Social', defaultCount:10, icon:'🎵' },
+  { name:'YouTube Video', desc:'YouTube long-form content', category:'Video', defaultCount:4, icon:'▶️' },
+  { name:'Promo Script', desc:'Promotional script for content', category:'Script', defaultCount:1, icon:'📝' },
+  { name:'Bio/Profile Setup', desc:'Profile bios and header images', category:'Setup', defaultCount:1, icon:'🙋' },
+  { name:'Caption Pack', desc:'Captions for a batch of content', category:'Script', defaultCount:5, icon:'✍️' },
+];
+
+// ═══════════════════════════════════════
+// APP INIT
+// ═══════════════════════════════════════
+async function initApp() {
+  try {
+    // Seed library if empty
+    const libSnap = await db.collection('library').limit(1).get();
+    if (libSnap.empty) {
+      const batch = db.batch();
+      DEFAULT_LIBRARY.forEach((item, i) => {
+        batch.set(db.collection('library').doc(), { ...item, createdAt: Date.now() + i, fileUrl: null, fileName: null, fileSize: null });
+      });
+      await batch.commit();
+    }
+    // Load config
+    const cfg = await db.collection('app').doc('config').get();
+    if (cfg.exists) state.managerPassword = cfg.data().managerPassword || 'admin';
+
+    // Real-time listeners
+    db.collection('library').orderBy('createdAt','asc').onSnapshot(snap => {
+      state.library = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (currentRole === 'manager') { renderLibraryGrid(); renderBuilderLibrary(); }
+    });
+    db.collection('creators').orderBy('createdAt','asc').onSnapshot(snap => {
+      state.creators = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (currentRole === 'manager') {
+        renderCreatorsSidebar();
+        if (currentCreatorId) renderCreatorDetail();
+      }
+      if (currentRole === 'creator') renderCreatorPortal();
+      // Refresh creator dropdown if login form open
+      const sel = document.getElementById('creatorSelect');
+      if (sel) populateCreatorSelect();
+    });
+
+    document.getElementById('loadingOverlay').style.display = 'none';
+    showEl('loginView');
+  } catch(e) {
+    document.getElementById('loadingOverlay').innerHTML = `<div style="color:var(--red);font-size:18px">⚠️ Connection failed</div><p style="color:var(--text-muted);max-width:340px;text-align:center">Could not connect to Firebase. Check your internet connection and try refreshing. Error: ${e.message}</p>`;
+  }
+}
+
+// ═══════════════════════════════════════
+// LOGIN
+// ═══════════════════════════════════════
+function showLoginCards() {
+  document.getElementById('loginCards').classList.remove('hidden');
+  document.getElementById('loginFormManager').classList.add('hidden');
+  document.getElementById('loginFormCreator').classList.add('hidden');
+}
+function showLoginForm(role) {
+  document.getElementById('loginCards').classList.add('hidden');
+  if (role === 'manager') {
+    document.getElementById('loginFormManager').classList.remove('hidden');
+    setTimeout(() => document.getElementById('managerPwd').focus(), 50);
+  } else {
+    document.getElementById('loginFormCreator').classList.remove('hidden');
+    populateCreatorSelect();
+  }
+}
+function populateCreatorSelect() {
+  const sel = document.getElementById('creatorSelect');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">— Select your name —</option>';
+  state.creators.forEach(c => {
+    const o = document.createElement('option');
+    o.value = c.id; o.textContent = c.name;
+    sel.appendChild(o);
+  });
+  if (prev) sel.value = prev;
+}
+function loginManager() {
+  if (document.getElementById('managerPwd').value !== state.managerPassword) { alert('Incorrect password. Default is "admin".'); return; }
+  currentRole = 'manager';
+  hideEl('loginView'); showEl('managerView');
+  renderCreatorsSidebar(); renderLibraryGrid();
+}
+function loginCreator() {
+  const id = document.getElementById('creatorSelect').value;
+  if (!id) { alert('Please select your name.'); return; }
+  currentCreatorId = id; currentRole = 'creator';
+  hideEl('loginView'); showEl('creatorView');
+  renderCreatorPortal();
+}
+function logout() {
+  currentRole = null; currentCreatorId = null;
+  hideEl('managerView'); hideEl('creatorView'); showEl('loginView');
+  showLoginCards();
+  document.getElementById('managerPwd').value = '';
+}
+
+// ═══════════════════════════════════════
+// MANAGER DASHBOARD
+// ═══════════════════════════════════════
+function renderCreatorsSidebar() {
+  const el = document.getElementById('creatorsList');
+  if (!state.creators.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:40px 20px"><div class="es-icon">👥</div><p>No creators yet.<br>Click "+ Add Creator".</p></div>`;
+    return;
+  }
+  el.innerHTML = state.creators.map(c => {
+    const dl = getDaysLeft(c); const prog = getProgress(c);
+    let dot = 'gray';
+    if (c.stages && c.stages.some(s => s.status === 'pending')) dot = 'yellow';
+    else if (prog.done === prog.total && prog.total > 0) dot = 'green';
+    else if (dl < 0) dot = 'red';
+    return `<div class="creator-item ${currentCreatorId===c.id?'active':''}" onclick="selectCreator('${c.id}')">
+      <div class="ci-avatar" style="background:${hashColor(c.name)}">${c.name[0].toUpperCase()}</div>
+      <div class="ci-info">
+        <div class="ci-name">${c.name}</div>
+        <div class="ci-sub">${prog.done}/${prog.total} stages · ${dl>=0?dl+' days left':'Overdue'}</div>
+      </div>
+      <div class="ci-indicator ${dot}"></div>
+    </div>`;
+  }).join('');
+}
+
+function selectCreator(id) {
+  currentCreatorId = id;
+  renderCreatorsSidebar();
+  renderCreatorDetail();
+}
+
+function renderCreatorDetail() {
+  const creator = state.creators.find(c => c.id === currentCreatorId);
+  if (!creator) return;
+  const el = document.getElementById('creatorDetail');
+  const dl = getDaysLeft(creator); const prog = getProgress(creator);
+  const pending = (creator.stages||[]).filter(s => s.status === 'pending');
+
+  let html = `<div class="page-header">
+    <div><h2>${creator.name}</h2><p>${creator.email||'No email'} · Added ${formatDate(creator.createdAt)}</p></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-ghost btn-sm" onclick="openEditCreator('${creator.id}')">✏️ Edit Workflow</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteCreator('${creator.id}')">Delete</button>
+    </div>
+  </div>`;
+
+  if (pending.length) html += `<div class="pending-review-banner"><span style="font-size:20px">⏳</span><div><strong>${pending.length} stage${pending.length>1?'s':''} awaiting review</strong><br><span style="color:var(--text-muted)">${pending.map(s=>s.name).join(', ')}</span></div></div>`;
+  if (dl < 0 && prog.done < prog.total) html += `<div class="overdue-banner">⚠️ Deadline passed — <strong>schedule a catch-up call</strong> with this creator.</div>`;
+
+  html += `<div class="progress-overview">
+    <div class="prog-stat"><div class="ps-val" style="color:var(--accent)">${prog.done}</div><div class="ps-lbl">Stages Complete</div></div>
+    <div class="prog-stat"><div class="ps-val">${prog.total}</div><div class="ps-lbl">Total Stages</div></div>
+    <div class="prog-stat"><div class="ps-val" style="color:${dl>=0?(dl<=2?'var(--red)':'var(--green)'):'var(--red)'}">${dl>=0?dl:'Overdue'}</div><div class="ps-lbl">Days Remaining</div></div>
+  </div>`;
+
+  html += `<h4 style="font-size:13px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:16px">Workflow</h4><div class="flowchart">`;
+  (creator.stages||[]).forEach((stage, i) => {
+    const isLast = i === creator.stages.length - 1;
+    const uploads = stage.uploads || [];
+    const pct = stage.requiredCount > 0 ? Math.min(100, Math.round(uploads.length/stage.requiredCount*100)) : 0;
+    let nc = 'locked', cc = 'status-locked';
+    if (stage.status==='active'){nc='active';cc='status-active';}
+    else if(stage.status==='pending'){nc='pending';cc='status-pending';}
+    else if(stage.status==='approved'){nc='approved';cc='status-approved';}
+
+    html += `<div class="flow-stage"><div class="stage-card ${cc}">
+      <div class="stage-num ${nc}">${stage.status==='approved'?'✓':(i+1)}</div>
+      <div class="stage-info">
+        <div class="stage-name">${stage.name}</div>
+        <div class="stage-desc">${stage.requiredCount} item${stage.requiredCount!==1?'s':''} required</div>
+        ${stage.status!=='locked'?`<div class="stage-progress">
+          <div class="prog-ring-wrap"><span class="prog-ring-val">${uploads.length}/${stage.requiredCount}</span> uploaded</div>
+          <div class="prog-bar-wrap"><div class="prog-bar ${stage.status==='approved'?'done':''}" style="width:${pct}%"></div></div>
+          ${uploads.length?`<div class="manager-uploads">${uploads.map(u=>`<div class="mu-item"><span>${getFileIcon(u.name)}</span><a href="${u.url}" target="_blank">${u.name}</a><span style="font-size:11px">${formatFileSize(u.size)}</span></div>`).join('')}</div>`:''}
+        </div>`:''}
+      </div>
+      <div class="stage-right">
+        ${getBadgeHtml(stage.status)}
+        ${stage.status==='locked'?'<span style="font-size:20px">🔒</span>':''}
+        ${stage.status==='pending'?`<button class="btn btn-green btn-sm" onclick="approveStage('${creator.id}','${stage.id}')">✓ Approve</button>`:''}
+      </div>
+    </div></div>`;
+    if (!isLast) html += `<div class="flow-connector ${stage.status==='approved'?'done':''}"></div>`;
+  });
+  html += `</div>`;
+  el.innerHTML = html;
+}
+
+async function approveStage(creatorId, stageId) {
+  const creator = state.creators.find(c => c.id === creatorId);
+  const idx = creator.stages.findIndex(s => s.id === stageId);
+  if (idx === -1) return;
+  creator.stages[idx].status = 'approved';
+  creator.stages[idx].approvedAt = Date.now();
+  if (idx + 1 < creator.stages.length) creator.stages[idx+1].status = 'active';
+  await db.collection('creators').doc(creatorId).update({ stages: creator.stages });
+}
+
+async function deleteCreator(id) {
+  if (!confirm('Delete this creator? This cannot be undone.')) return;
+  await db.collection('creators').doc(id).delete();
+  currentCreatorId = null;
+  document.getElementById('creatorDetail').innerHTML = `<div class="empty-state" style="height:100%"><div class="es-icon">👥</div><p>Select a creator or add a new one.</p></div>`;
+}
+
+// ═══════════════════════════════════════
+// CONTENT LIBRARY
+// ═══════════════════════════════════════
+function renderLibraryGrid() {
+  const el = document.getElementById('libraryGrid');
+  if (!el) return;
+  el.innerHTML = state.library.map(item => `
+    <div class="lib-item">
+      <div style="font-size:28px;margin-bottom:8px">${item.icon||'📄'}</div>
+      <h4>${item.name}</h4>
+      <p>${item.desc||''}</p>
+      ${item.fileUrl
+        ? `<div class="lib-card-file"><span>${getFileIcon(item.fileName)}</span><span class="lcf-name">${item.fileName}</span><a href="${item.fileUrl}" target="_blank" class="btn btn-ghost btn-sm" style="text-decoration:none">↓ View</a></div>`
+        : `<div class="lib-card-file" style="opacity:.4"><span>📎</span><span>No file attached</span></div>`}
+      <div class="lib-item-meta" style="margin-top:10px">
+        <span class="tag">${item.category||'General'}</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-ghost btn-sm" onclick="openEditLibraryItem('${item.id}')">Edit</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteLibraryItem('${item.id}')">✕</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function openAddLibraryItem() {
+  document.getElementById('libModalTitle').textContent = 'Add Library Item';
+  ['libName','libDesc','libCat','libIcon'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('libCount').value = '1';
+  document.getElementById('libEditId').value = '';
+  clearLibFile();
+  showModal('addLibraryModal');
+}
+
+function openEditLibraryItem(id) {
+  const item = state.library.find(i => i.id === id);
+  if (!item) return;
+  document.getElementById('libModalTitle').textContent = 'Edit Library Item';
+  document.getElementById('libName').value = item.name;
+  document.getElementById('libDesc').value = item.desc||'';
+  document.getElementById('libCat').value = item.category||'';
+  document.getElementById('libCount').value = item.defaultCount||1;
+  document.getElementById('libIcon').value = item.icon||'';
+  document.getElementById('libEditId').value = id;
+  if (item.fileName && item.fileUrl) {
+    showLibFileAttached(item.fileName, item.fileSize||0);
+    selectedLibFile = { existing: true, url: item.fileUrl, name: item.fileName, size: item.fileSize||0 };
+  } else { clearLibFile(); }
+  showModal('addLibraryModal');
+}
+
+function handleLibFileSelect(input) {
+  const file = input.files[0];
+  if (!file) return;
+  selectedLibFile = { file, name: file.name, size: file.size };
+  showLibFileAttached(file.name, file.size);
+}
+function showLibFileAttached(name, size) {
+  document.getElementById('libFileUploadArea').classList.add('hidden');
+  document.getElementById('libFileAttached').classList.remove('hidden');
+  document.getElementById('libFileAttachedName').textContent = name;
+  document.getElementById('libFileAttachedSize').textContent = formatFileSize(size);
+  document.getElementById('libFileAttachedIcon').textContent = getFileIcon(name);
+}
+function clearLibFile() {
+  selectedLibFile = null;
+  document.getElementById('libFileInput').value = '';
+  document.getElementById('libFileUploadArea').classList.remove('hidden');
+  document.getElementById('libFileAttached').classList.add('hidden');
+}
+
+async function saveLibraryItem() {
+  const name = document.getElementById('libName').value.trim();
+  if (!name) { alert('Item name is required.'); return; }
+  const btn = document.getElementById('saveLibBtn');
+  btn.textContent = 'Saving...'; btn.disabled = true;
+
+  try {
+    const editId = document.getElementById('libEditId').value;
+    let fileUrl = null, fileName = null, fileSize = null;
+
+    // Handle file upload
+    if (selectedLibFile) {
+      if (selectedLibFile.existing) {
+        fileUrl = selectedLibFile.url; fileName = selectedLibFile.name; fileSize = selectedLibFile.size;
+      } else {
+        const path = `library/${editId||'new_'+Date.now()}/${selectedLibFile.name}`;
+        const ref = storage.ref(path);
+        await ref.put(selectedLibFile.file);
+        fileUrl = await ref.getDownloadURL();
+        fileName = selectedLibFile.name;
+        fileSize = selectedLibFile.size;
+      }
+    }
+
+    const data = {
+      name,
+      desc: document.getElementById('libDesc').value.trim(),
+      category: document.getElementById('libCat').value.trim() || 'General',
+      defaultCount: parseInt(document.getElementById('libCount').value) || 1,
+      icon: document.getElementById('libIcon').value.trim() || '📄',
+      fileUrl, fileName, fileSize,
+    };
+
+    if (editId) {
+      await db.collection('library').doc(editId).update(data);
+    } else {
+      await db.collection('library').add({ ...data, createdAt: Date.now() });
+    }
+    closeModal('addLibraryModal');
+  } catch(e) {
+    alert('Save failed: ' + e.message);
+  } finally {
+    btn.textContent = 'Save Item'; btn.disabled = false;
+  }
+}
+
+async function deleteLibraryItem(id) {
+  if (!confirm('Remove this item from the library?')) return;
+  await db.collection('library').doc(id).delete();
+}
+
+// ═══════════════════════════════════════
+// WORKFLOW BUILDER
+// ═══════════════════════════════════════
+function renderBuilderLibrary() {
+  const el = document.getElementById('builderLibraryItems');
+  if (!el) return;
+  el.innerHTML = state.library.map(item => `
+    <div class="drag-lib-item" draggable="true" ondragstart="dragStartLib('${item.id}',event)" ondragend="dragEndLib()">
+      <div class="dli-icon">${item.icon||'📄'}</div>
+      <div style="flex:1;min-width:0">
+        <h4>${item.name}</h4>
+        <p>Default: ${item.defaultCount} item${item.defaultCount!==1?'s':''}</p>
+        <p style="color:${item.fileName?'var(--green)':'var(--text-muted)'};margin-top:2px">${item.fileName?'📎 '+item.fileName:'No file attached'}</p>
+      </div>
+    </div>`).join('');
+}
+
+function renderBuilderStages() {
+  const ph = document.getElementById('dropPlaceholder');
+  const el = document.getElementById('workflowStages');
+  document.getElementById('stageCount').textContent = builderStages.length + ' stage' + (builderStages.length!==1?'s':'');
+  if (!builderStages.length) { ph.classList.remove('hidden'); el.innerHTML = ''; return; }
+  ph.classList.add('hidden');
+  el.innerHTML = builderStages.map((s, i) => `
+    ${i>0?'<div class="flow-connector-mini"></div>':''}
+    <div class="workflow-stage-item" draggable="true" ondragstart="dragStartStage(${i},event)" ondragover="dragOverStage(${i},event)" ondrop="dropOnStage(${i},event)">
+      <span class="wsi-drag">⠿</span>
+      <div class="wsi-num">${i+1}</div>
+      <div class="wsi-info">
+        <h4>${s.name}</h4>
+        <div class="wsi-count"><label>Required:</label><input type="number" min="1" value="${s.requiredCount}" onchange="builderStages[${i}].requiredCount=parseInt(this.value)||1" onclick="event.stopPropagation()"><label>items</label></div>
+      </div>
+      <span class="wsi-remove" onclick="builderStages.splice(${i},1);renderBuilderStages()">✕</span>
+    </div>`).join('');
+}
+
+function dragStartLib(id, e) { draggingLibId = id; e.dataTransfer.effectAllowed='copy'; }
+function dragEndLib() { draggingLibId = null; }
+function dragOverBuilder(e) { if (draggingLibId) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); } }
+function dragLeaveBuilder(e) { e.currentTarget.classList.remove('drag-over'); }
+function dropOnBuilder(e) {
+  e.preventDefault(); e.currentTarget.classList.remove('drag-over');
+  if (!draggingLibId) return;
+  const item = state.library.find(i => i.id === draggingLibId);
+  if (!item) return;
+  builderStages.push({ libId: item.id, id: 'stage_'+Date.now()+'_'+Math.random(), name: item.name, requiredCount: item.defaultCount, fileName: item.fileName||null, fileUrl: item.fileUrl||null });
+  renderBuilderStages(); draggingLibId = null;
+}
+function dragStartStage(idx, e) { dragStageIdx = idx; e.dataTransfer.effectAllowed='move'; }
+function dragOverStage(idx, e) { e.preventDefault(); }
+function dropOnStage(idx, e) {
+  e.preventDefault();
+  if (dragStageIdx===null||dragStageIdx===idx) return;
+  const moved = builderStages.splice(dragStageIdx,1)[0];
+  builderStages.splice(idx,0,moved);
+  dragStageIdx = null; renderBuilderStages();
+}
+
+function openAddCreator() {
+  editCreatorId = null; builderStages = [];
+  document.getElementById('addCreatorTitle').textContent = 'Add New Creator';
+  document.getElementById('saveCreatorBtn').textContent = 'Create Creator →';
+  ['acName','acEmail','acNotes'].forEach(id => document.getElementById(id).value = '');
+  renderBuilderLibrary(); renderBuilderStages();
+  showModal('addCreatorModal');
+}
+
+function openEditCreator(id) {
+  editCreatorId = id;
+  const creator = state.creators.find(c => c.id === id);
+  builderStages = creator.stages.map(s => ({ ...s }));
+  document.getElementById('addCreatorTitle').textContent = 'Edit Workflow — ' + creator.name;
+  document.getElementById('saveCreatorBtn').textContent = 'Save Changes →';
+  document.getElementById('acName').value = creator.name;
+  document.getElementById('acEmail').value = creator.email||'';
+  document.getElementById('acNotes').value = creator.notes||'';
+  renderBuilderLibrary(); renderBuilderStages();
+  showModal('addCreatorModal');
+}
+
+async function saveCreator() {
+  const name = document.getElementById('acName').value.trim();
+  if (!name) { alert('Creator name is required.'); return; }
+  if (!builderStages.length) { alert('Add at least one stage to the workflow.'); return; }
+  const btn = document.getElementById('saveCreatorBtn');
+  btn.textContent = 'Saving...'; btn.disabled = true;
+  try {
+    if (editCreatorId) {
+      const creator = state.creators.find(c => c.id === editCreatorId);
+      const existingMap = {};
+      creator.stages.forEach(s => { existingMap[s.id] = s; });
+      const newStages = builderStages.map((bs, i) => {
+        if (existingMap[bs.id]) return { ...existingMap[bs.id], name: bs.name, requiredCount: bs.requiredCount, fileName: bs.fileName||null, fileUrl: bs.fileUrl||null };
+        return { id: bs.id, libId: bs.libId||null, name: bs.name, requiredCount: bs.requiredCount, fileName: bs.fileName||null, fileUrl: bs.fileUrl||null, status: i===0?'active':'locked', uploads: [], submittedAt: null, approvedAt: null };
+      });
+      // Ensure first non-approved is active
+      const firstNotApproved = newStages.find(s => s.status !== 'approved');
+      if (firstNotApproved && firstNotApproved.status === 'locked') firstNotApproved.status = 'active';
+      await db.collection('creators').doc(editCreatorId).update({ name, email: document.getElementById('acEmail').value.trim(), notes: document.getElementById('acNotes').value.trim(), stages: newStages });
+    } else {
+      const stages = builderStages.map((bs, i) => ({ id: bs.id, libId: bs.libId||null, name: bs.name, requiredCount: bs.requiredCount, fileName: bs.fileName||null, fileUrl: bs.fileUrl||null, status: i===0?'active':'locked', uploads: [], submittedAt: null, approvedAt: null }));
+      const ref = await db.collection('creators').add({ name, email: document.getElementById('acEmail').value.trim(), notes: document.getElementById('acNotes').value.trim(), createdAt: Date.now(), stages });
+      currentCreatorId = ref.id;
+    }
+    closeModal('addCreatorModal');
+  } catch(e) { alert('Save failed: ' + e.message); }
+  finally { btn.textContent = editCreatorId?'Save Changes →':'Create Creator →'; btn.disabled = false; }
+}
+
+// ═══════════════════════════════════════
+// CREATOR PORTAL
+// ═══════════════════════════════════════
+function renderCreatorPortal() {
+  const creator = state.creators.find(c => c.id === currentCreatorId);
+  if (!creator) return;
+  const prog = getProgress(creator);
+  const dl = getDaysLeft(creator);
+  const allDone = prog.done === prog.total && prog.total > 0;
+
+  document.getElementById('cvAvatar').textContent = creator.name[0].toUpperCase();
+  document.getElementById('cvAvatar').style.background = hashColor(creator.name);
+  document.getElementById('cvName').textContent = creator.name;
+  document.getElementById('cvSub').textContent = allDone ? '🎉 Onboarding Complete!' : `Stage ${prog.done+1} of ${prog.total}`;
+
+  const dc = dl<=0?'urgent':(dl<=2?'warn':'okay');
+  document.getElementById('cvStats').innerHTML = `
+    <div class="stat-box"><div class="val" style="color:var(--accent)">${prog.done}</div><div class="lbl">Done</div></div>
+    <div class="stat-box"><div class="val">${prog.total-prog.done}</div><div class="lbl">Left</div></div>
+    <div class="stat-box ${dc}"><div class="val">${dl>=0?dl:'!'}</div><div class="lbl">${dl>=0?'Days Left':'Overdue'}</div></div>`;
+
+  if (allDone) { renderCompletionScreen(creator); return; }
+
+  // Restore normal body if coming from completion screen
+  const body = document.getElementById('cvBody');
+  if (!body.querySelector('.creator-flow')) {
+    body.innerHTML = `<div class="creator-flow"><div class="creator-flow-title">Your Onboarding Journey</div><div id="cvFlowchart"></div></div>`;
+  }
+
+  const fc = document.getElementById('cvFlowchart');
+  fc.innerHTML = (creator.stages||[]).map((stage, i) => {
+    const isLast = i === creator.stages.length-1;
+    const isActive = stage.status === 'active';
+    const uploads = stage.uploads||[];
+    const pct = stage.requiredCount>0?Math.min(100,Math.round(uploads.length/stage.requiredCount*100)):0;
+    let iconChar = stage.status==='approved'?'✓':(stage.status==='pending'?'⏳':(stage.status==='active'?String(i+1):'🔒'));
+
+    let card = `<div class="creator-stage"><div class="creator-stage-card ${stage.status}" >
+      <div class="creator-stage-header" onclick="${isActive?`toggleExpand('${stage.id}')`:''}" style="${isActive?'cursor:pointer':'cursor:default'}">
+        <div class="creator-stage-icon ${stage.status}">${iconChar}</div>
+        <div class="creator-stage-text">
+          <h3>${stage.name}</h3>
+          <p>${stage.requiredCount} item${stage.requiredCount!==1?'s':''} required${stage.status==='locked'?' · 🔒 Locked':''}</p>
+        </div>
+        <div class="creator-stage-right">
+          ${getBadgeHtml(stage.status)}
+          ${isActive?`<span style="color:var(--text-muted);font-size:12px" id="chev_${stage.id}">▼</span>`:''}
+        </div>
+      </div>`;
+
+    if (isActive) {
+      card += `<div id="exp_${stage.id}" style="display:none">
+        <div class="stage-progress-section" style="border-top:1px solid var(--border)">
+          <div class="sps-label"><span>Upload Progress</span><span>${uploads.length}/${stage.requiredCount}</span></div>
+          <div class="prog-bar-wrap"><div class="prog-bar" style="width:${pct}%"></div></div>
+        </div>
+        <div class="upload-zone">
+          ${stage.fileUrl?`<div class="stage-ref-file">
+            <span class="srf-icon">${getFileIcon(stage.fileName)}</span>
+            <div class="srf-info"><h4>📋 Reference Material</h4><p>${stage.fileName}</p></div>
+            <a href="${stage.fileUrl}" target="_blank" class="btn btn-secondary btn-sm" style="text-decoration:none">↓ View</a>
+          </div>`:''}
+          <div class="upload-zone-inner" id="dz_${stage.id}"
+            onclick="document.getElementById('fi_${stage.id}').click()"
+            ondragover="dzOver(event,'${stage.id}')" ondragleave="dzLeave(event,'${stage.id}')" ondrop="dzDrop(event,'${stage.id}')">
+            <div class="uz-icon" id="uzi_${stage.id}">📁</div>
+            <h4 id="uzh_${stage.id}">Upload Your Content</h4>
+            <p id="uzp_${stage.id}">Click to browse or drag & drop files here</p>
+          </div>
+          <input type="file" id="fi_${stage.id}" class="upload-file-input" multiple onchange="handleFiles('${stage.id}',this.files)">
+          <div class="uploads-list" id="ul_${stage.id}">
+            ${uploads.map((u,j)=>`<div class="upload-file-item">
+              <span class="ufi-icon">${getFileIcon(u.name)}</span>
+              <div class="ufi-info"><div class="ufi-name"><a href="${u.url}" target="_blank" style="color:var(--text);text-decoration:none">${u.name}</a></div><div class="ufi-size">${formatFileSize(u.size)}</div></div>
+              <span class="ufi-remove" onclick="removeUpload('${stage.id}',${j})">✕</span>
+            </div>`).join('')}
+          </div>
+          ${uploads.length>=stage.requiredCount?`<div class="complete-msg"><span class="cm-icon">⏳</span><p>All ${stage.requiredCount} items uploaded! <strong>Waiting for manager review</strong> before your next stage unlocks.</p></div>`:''}
+        </div>
+      </div>`;
+    }
+    card += `</div></div>`;
+    if (!isLast) card += `<div class="creator-connector ${stage.status==='approved'?'done':''}"></div>`;
+    return card;
+  }).join('');
+
+  // Auto-expand active stage
+  const active = (creator.stages||[]).find(s => s.status==='active');
+  if (active) setTimeout(()=>expandStage(active.id), 60);
+}
+
+function renderCompletionScreen(creator) {
+  document.getElementById('cvBody').innerHTML = `<div class="completion-screen">
+    <div class="cs-icon">🏆</div>
+    <h2>Onboarding Complete!</h2>
+    <p>Amazing work, ${creator.name}! You've completed all your onboarding content. You're all set for the next step.</p>
+    <div class="next-steps">
+      <h4>What Happens Next</h4>
+      <div class="next-step-item"><div class="nsi-dot"></div><span>Your manager will be in touch to schedule your <strong>wrap-up call</strong></span></div>
+      <div class="next-step-item"><div class="nsi-dot"></div><span>Your accounts are being <strong>warmed up</strong> ready for launch</span></div>
+      <div class="next-step-item"><div class="nsi-dot"></div><span>After the call, your <strong>weekly content system</strong> will be installed</span></div>
+    </div>
+  </div>`;
+}
+
+function toggleExpand(id) {
+  const el = document.getElementById('exp_'+id);
+  const ch = document.getElementById('chev_'+id);
+  if (!el) return;
+  const open = el.style.display !== 'none';
+  el.style.display = open?'none':'block';
+  if (ch) ch.textContent = open?'▼':'▲';
+}
+function expandStage(id) {
+  const el = document.getElementById('exp_'+id);
+  const ch = document.getElementById('chev_'+id);
+  if (el) el.style.display = 'block';
+  if (ch) ch.textContent = '▲';
+}
+
+function dzOver(e,id){e.preventDefault();document.getElementById('dz_'+id).classList.add('drag-over');}
+function dzLeave(e,id){document.getElementById('dz_'+id).classList.remove('drag-over');}
+function dzDrop(e,id){e.preventDefault();document.getElementById('dz_'+id).classList.remove('drag-over');handleFiles(id,e.dataTransfer.files);}
+
+async function handleFiles(stageId, files) {
+  const creator = state.creators.find(c => c.id === currentCreatorId);
+  const stageIdx = creator.stages.findIndex(s => s.id === stageId);
+  if (stageIdx===-1) return;
+  const stage = creator.stages[stageIdx];
+  const remaining = stage.requiredCount - (stage.uploads||[]).length;
+  if (remaining <= 0) return;
+
+  // Show uploading state
+  const dz = document.getElementById('dz_'+stageId);
+  const uzi = document.getElementById('uzi_'+stageId);
+  const uzh = document.getElementById('uzh_'+stageId);
+  const uzp = document.getElementById('uzp_'+stageId);
+  if (dz) { dz.classList.add('uploading'); dz.style.pointerEvents='none'; }
+  if (uzi) uzi.textContent = '⏳';
+  if (uzh) uzh.textContent = 'Uploading…';
+  if (uzp) uzp.textContent = 'Please wait';
+
+  try {
+    if (!stage.uploads) stage.uploads = [];
+    const toUpload = Array.from(files).slice(0, remaining);
+    for (const file of toUpload) {
+      const path = `creators/${creator.id}/${stageId}/${Date.now()}_${file.name}`;
+      const ref = storage.ref(path);
+      await ref.put(file);
+      const url = await ref.getDownloadURL();
+      stage.uploads.push({ name: file.name, size: file.size, type: file.type, url, uploadedAt: Date.now() });
+    }
+    if (stage.uploads.length >= stage.requiredCount) {
+      stage.status = 'pending';
+      stage.submittedAt = Date.now();
+    }
+    await db.collection('creators').doc(creator.id).update({ stages: creator.stages });
+  } catch(e) {
+    alert('Upload failed: ' + e.message);
+    if (dz) { dz.classList.remove('uploading'); dz.style.pointerEvents=''; }
+    if (uzi) uzi.textContent = '📁';
+    if (uzh) uzh.textContent = 'Upload Your Content';
+    if (uzp) uzp.textContent = 'Click to browse or drag & drop files here';
+  }
+}
+
+async function removeUpload(stageId, idx) {
+  const creator = state.creators.find(c => c.id === currentCreatorId);
+  const stage = creator.stages.find(s => s.id === stageId);
+  if (!stage) return;
+  // Try delete from storage
+  try {
+    const url = stage.uploads[idx].url;
+    const ref = storage.refFromURL(url);
+    await ref.delete();
+  } catch(e) { /* ignore if already gone */ }
+  stage.uploads.splice(idx,1);
+  if (stage.status==='pending') stage.status='active';
+  await db.collection('creators').doc(creator.id).update({ stages: creator.stages });
+}
+
+// ═══════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════
+function switchTab(tab) {
+  document.getElementById('creatorsTab').classList.toggle('hidden', tab!=='creators');
+  document.getElementById('libraryTab').classList.toggle('hidden', tab!=='library');
+  document.getElementById('tab-creators').classList.toggle('active', tab==='creators');
+  document.getElementById('tab-library').classList.toggle('active', tab==='library');
+  if (tab==='library') renderLibraryGrid();
+}
+
+// ═══════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════
+function showEl(id) { const e=document.getElementById(id); e.classList.remove('hidden'); e.style.display='flex'; }
+function hideEl(id) { const e=document.getElementById(id); e.classList.add('hidden'); e.style.display='none'; }
+function showModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function getDaysLeft(c) { return Math.ceil((c.createdAt + 7*24*60*60*1000 - Date.now())/(1000*60*60*24)); }
+function getProgress(c) { const t=(c.stages||[]).length; const d=(c.stages||[]).filter(s=>s.status==='approved').length; return {total:t,done:d}; }
+function getBadgeHtml(s) { const m={locked:['badge-locked','Locked'],active:['badge-active','In Progress'],pending:['badge-pending','Awaiting Review'],approved:['badge-approved','Approved']}; const [c,l]=m[s]||['badge-locked','Unknown']; return `<span class="badge ${c}">${l}</span>`; }
+function formatDate(ts) { return new Date(ts).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}); }
+function formatFileSize(b) { if(b<1024)return b+' B'; if(b<1048576)return (b/1024).toFixed(1)+' KB'; return (b/1048576).toFixed(1)+' MB'; }
+function getFileIcon(n) { const e=(n||'').split('.').pop().toLowerCase(); if(['jpg','jpeg','png','gif','webp','heic'].includes(e))return '🖼️'; if(['mp4','mov','avi','mkv'].includes(e))return '🎬'; if(['mp3','wav','aac'].includes(e))return '🎵'; if(['pdf'].includes(e))return '📄'; if(['doc','docx'].includes(e))return '📝'; return '📁'; }
+function hashColor(s) { const c=['#7c3aed','#2563eb','#059669','#d97706','#dc2626','#0891b2','#9333ea']; let h=0; for(let i=0;i<s.length;i++)h=s.charCodeAt(i)+((h<<5)-h); return c[Math.abs(h)%c.length]; }
+
+document.addEventListener('click', e => { if (e.target.classList.contains('modal-overlay')) closeModal(e.target.id); });
+initApp();
+</script>
+</body>
+</html>
